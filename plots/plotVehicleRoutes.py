@@ -1,22 +1,19 @@
-import os
+
 import matplotlib.pyplot as plt
 import pandas as pd
-import numpy as np
-from nsga_vrp.NSGA2_vrp import load_instance, routeToSubroute, eval_indvidual_fitness
+import json
 
-
-# Loading locations and customers to dataframe
+def load_instance(instance_path):
+    with open(instance_path, 'r') as f:
+        return json.load(f)
 
 def getCoordinatesDframe(json_instance):
-    num_of_cust = json_instance['Number_of_customers']
-    # Getting all customer coordinates
+    num_of_cust = json_instance['number_of_clients']
     customer_list = [i for i in range(1, num_of_cust + 1)]
     x_coord_cust = [json_instance[f'customer_{i}']['coordinates']['x'] for i in customer_list]
     y_coord_cust = [json_instance[f'customer_{i}']['coordinates']['y'] for i in customer_list]
-    # Getting depot x,y coordinates
-    depot_x = [json_instance['depart']['coordinates']['x']]
-    depot_y = [json_instance['depart']['coordinates']['y']]
-    # Adding depot details
+    depot_x = [json_instance['depot']['coordinates']['x']]
+    depot_y = [json_instance['depot']['coordinates']['y']]
     customer_list = [0] + customer_list
     x_coord_cust = depot_x + x_coord_cust
     y_coord_cust = depot_y + y_coord_cust
@@ -26,54 +23,64 @@ def getCoordinatesDframe(json_instance):
                        })
     return df
 
-
-def plotSubroute(subroute, dfhere,color):
-    totalSubroute = [0]+subroute+[0]
+def plotSubroute(subroute, dfhere, color):
+    """Plot a single subroute"""
+    totalSubroute = [0] + subroute + [0]
     subroutelen = len(subroute)
-    for i in range(subroutelen+1):
+    for i in range(subroutelen + 1):
         firstcust = totalSubroute[0]
         secondcust = totalSubroute[1]
         plt.plot([dfhere.X[firstcust], dfhere.X[secondcust]],
-                 [dfhere.Y[firstcust], dfhere.Y[secondcust]], c=color)
+                 [dfhere.Y[firstcust], dfhere.Y[secondcust]], c=color, linewidth=2)
         totalSubroute.pop(0)
 
-
-def plotRoute(route, csv_title):
-    # Loading the instance
-    json_instance = load_instance('./data/json/Input_Data.json')
-
-    subroutes = routeToSubroute(route, json_instance)
-    colorslist = ["blue","green","red","cyan","magenta","yellow","black","#eeefff"]
-    colorindex = 0
-
-    # getting df
+def plotRoutes(routes_data, instance_path):
+    """Plot all routes from the routes data"""
+    # Load the instance
+    json_instance = load_instance(instance_path)
+    
+    # Get coordinates dataframe
     dfhere = getCoordinatesDframe(json_instance)
-
-    # Plotting scatter
-    plt.figure(figsize=(10, 10))
-
+    
+    # Colors for different routes
+    colorslist = ["blue", "green", "red", "cyan", "magenta", "yellow", "black", "#ff9999", "#66b3ff", "#99ff99"]
+    
+    # Create the plot
+    plt.figure(figsize=(12, 10))
+    
+    # Plot all points first
     for i in range(dfhere.shape[0]):
         if i == 0:
-            plt.scatter(dfhere.X[i], dfhere.Y[i], c='green', s=200)
-            plt.text(dfhere.X[i], dfhere.Y[i], "depot", fontsize=12)
+            plt.scatter(dfhere.X[i], dfhere.Y[i], c='red', s=300, marker='s', edgecolor='black')
+            plt.text(dfhere.X[i], dfhere.Y[i] + 2, "Depot", fontsize=10, ha='center', weight='bold')
         else:
-            plt.scatter(dfhere.X[i], dfhere.Y[i], c='orange', s=200)
-            plt.text(dfhere.X[i], dfhere.Y[i], f'{i}', fontsize=12)
-
-    # Plotting routes
-    for route in subroutes:
-        plotSubroute(route, dfhere, color=colorslist[colorindex])
-        colorindex += 1
-
-    # Plotting is done, adding labels, Title
-    plt.xlabel("X - Coordinate")
-    plt.ylabel("Y - Coordinate")
-    plt.title(csv_title)
-    plt.savefig(f"./figures/Route_{csv_title}.png")
-
+            plt.scatter(dfhere.X[i], dfhere.Y[i], c='orange', s=100, edgecolor='black')
+            plt.text(dfhere.X[i], dfhere.Y[i] + 1, f'{i}', fontsize=8, ha='center')
+    
+    # Plot each route
+    for route_idx, route in enumerate(routes_data['routes']):
+        if route:  # Only plot non-empty routes
+            # Convert string IDs to integers for indexing
+            subroute = [int(customer_id) for customer_id in route]
+            color = colorslist[route_idx % len(colorslist)]
+            plotSubroute(subroute, dfhere, color)
+    
+    # Add labels and title
+    plt.xlabel("X ", fontsize=12)
+    plt.ylabel("Y ", fontsize=12)
+    plt.title(f"Vehicle Routes - Instance {routes_data['instance']}", fontsize=14, weight='bold')
+    
+    # Add legend
+    legend_elements = [plt.Line2D([0], [0], color=colorslist[i % len(colorslist)], lw=2, 
+                                 label=f'Route {i+1}') for i in range(len(routes_data['routes']))]
+    plt.legend(handles=legend_elements, loc='upper right', bbox_to_anchor=(1.15, 1))
+    
+    plt.grid(True, alpha=0.3)
+    plt.tight_layout()
 if __name__ == "__main__":
-    sample_route = [1, 2, 4, 25, 24, 22, 23, 17, 13, 10, 15, 19, 18, 12, 14, 16, 11, 9, 6, 8, 7, 3, 5, 21, 20]
-    plotRoute(sample_route,"Sample_Title")
+    with open('./saved_routes/R25_solution_20250815_230158.json', 'r') as f:
+        routes_data = json.load(f)
+
+    instance_path = './data/json/R25.json'
+    plotRoutes(routes_data, instance_path)
     plt.show()
-
-

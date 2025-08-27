@@ -1,112 +1,143 @@
 import os
 import io
-import fnmatch
+from typing import Dict
 from json import load, dump
+import numpy as np
 
 BASE_DIR = os.path.abspath(os.path.dirname(os.path.dirname(__file__)))
 
-
 def calculate_distance(customer1, customer2):
-    # Calculate distance between customer1 and customer 2 given their
-    #   euclidean coordinates, returns euclidean distance
-    """
-    Inputs: customer1 from json object, customer2 from json object
-    Outputs: Returns Euclidian distance between these customer locations.
-    """
     return ((customer1['coordinates']['x'] - customer2['coordinates']['x']) ** 2 + \
             (customer1['coordinates']['y'] - customer2['coordinates']['y']) ** 2) ** 0.5
 
+def load_instance(file_path: str) -> Dict:
+    with open(file_path, 'r') as f:
+        return load(f)
+    
 
-def converttext2json():
-    """
-    Inputs : None
-    Outputs: Reads the *.txt file in text directory and converts in to
-             *.json file in json directory.
-    """
+def converttext2json(file_name):
     print(f'base directory is {BASE_DIR}')
     text_dir = os.path.join(BASE_DIR, 'data', 'text')
     json_dir = os.path.join(BASE_DIR, 'data', 'json')
-    print(f'text_dir is {text_dir}')
-    print(f'json_dir is {json_dir}')
 
-    for text_file in map(lambda text_filename: os.path.join(text_dir, text_filename), \
-                         fnmatch.filter(os.listdir(text_dir), '*.txt')):
-        print(text_file)
-        json_data = {}
-        numCustomers = 0
-        with io.open(text_file, 'rt', newline='') as file_object:
-            for line_count, line in enumerate(file_object, start=1):
-                # print(f'line_count is {line_count}')
-                # print(f'line is {line}')
+    file_path = os.path.join(text_dir, file_name)
+    json_data = {}
+    customers = ['depot'] 
+    numCustomers = 0
 
-                if line_count in [2, 3, 4, 6, 7, 8, 9]:
-                    pass
+    with io.open(file_path, 'rt', newline='') as file_object:
+        for line_count, line in enumerate(file_object, start=1):
+            if line_count in [2, 3, 4, 6, 7, 8, 9]:
+                continue  # Skip irrelevant lines
+            elif line_count == 1:
+                json_data['instance_name'] = line.strip()
+            elif line_count == 5:
+                values = line.strip().split()
+                json_data['max_vehicle_number'] = int(values[0])
+                json_data['vehicle_capacity'] = float(values[1])
+            elif line_count == 10:
+                values = line.strip().split()
+                json_data['depot'] = {
+                    'coordinates': {'x': float(values[1]), 'y': float(values[2])},
+                    'demand': float(values[3]),
+                    'ready_time': float(values[4]),
+                    'due_time': float(values[5]),
+                    'service_time': float(values[6]),
+                }
+            else: 
+                values = line.strip().split()
+                if not values:
+                    continue
+                customer_id = values[0]
+                customer_key = f'customer_{customer_id}'
+                json_data[customer_key] = {
+                    'id': customer_id,
+                    'coordinates': {'x': float(values[1]), 'y': float(values[2])},
+                    'demand': float(values[3]),
+                    'ready_time': float(values[4]),
+                    'due_time': float(values[5]),
+                    'service_time': float(values[6]),
+                }
+                customers.append(customer_key)  
+                numCustomers += 1
 
-                # Instance name details, input text file name
-                elif line_count == 1:
-                    json_data['instance_name'] = line.strip()
+    # Now generate distance matrix in correct order
+    json_data['distance_matrix'] = [
+    [calculate_distance(json_data[c1], json_data[c2]) for c2 in customers
+    ] for c1 in customers
+    ]
 
-                # Vehicle capacity and max vehicles details
-                elif line_count == 5:
-                    values = line.strip().split()
-                    json_data['max_vehicle_number'] = int(values[0])
-                    json_data['vehicle_capacity'] = float(values[1])
+    json_data['number_of_clients'] = numCustomers
+    json_file_name = f"{json_data['instance_name']}.json"
+    json_file = os.path.join(json_dir, json_file_name)
 
-                # Depot details
-                elif line_count == 10:
-                    # This is depot
-                    values = line.strip().split()
-                    json_data['depart'] = {
-                        'coordinates': {
-                            'x': float(values[1]),
-                            'y': float(values[2]),
-                        },
-                        'demand': float(values[3]),
-                        'ready_time': float(values[4]),
-                        'due_time': float(values[5]),
-                        'service_time': float(values[6]),
-                    }
+    with io.open(json_file, 'wt', newline='') as file_object:
+        dump(json_data, file_object, sort_keys=False, indent=4)
 
-                # Customer details
-                else:
-                    # Rest all are customers
-                    # print(f'line_count is {line_count}')
-                    # print(f'line is {line}')
-                    # Adding customer to number of customers
-                    numCustomers += 1
-                    values = line.strip().split()
-                    json_data[f'customer_{values[0]}'] = {
-                        'coordinates': {
-                            'x': float(values[1]),
-                            'y': float(values[2]),
-                        },
-                        'demand': float(values[3]),
-                        'ready_time': float(values[4]),
-                        'due_time': float(values[5]),
-                        'service_time': float(values[6]),
-                    }
+def spread_delta_prime(front_array: np.ndarray) -> float:
+    # front_array shape: (N, M) for N points, M objectives
+    if len(front_array) < 2:
+        return 0.0
+    # Sort by first objective for consistency
+    fa = front_array[np.argsort(front_array[:, 0])]
+    d = np.linalg.norm(fa[1:] - fa[:-1], axis=1)
+    dbar = d.mean()
+    if dbar == 0:
+        return 0.0
+    return np.sum(np.abs(d - dbar)) / (len(d) * dbar)
 
-        # print(f'Number of customers is {numCustomers}')
-        customers = ['depart'] + [f'customer_{x}' for x in range(1, numCustomers + 1)]
-        # print(customers)
+def split_routes(global_route: list) -> list:
+    routes = []
+    current_route = []
 
-        # Writing the distance_matrix
-        json_data['distance_matrix'] = [[calculate_distance(json_data[customer1], \
-                                                            json_data[customer2]) for customer1 in customers] for
-                                        customer2 in customers]
+    for node in global_route:
+        if node == 0:
+            if current_route:  # Only add if there are clients in the current route
+                routes.append(current_route)
+                current_route = []
+        else:
+            current_route.append(node)
+    return routes
 
-        # Writing the number of customers details
-        json_data['Number_of_customers'] = numCustomers
+def route_ids_to_clients(route_ids, all_clients):
+    clients_in_route = []
+    for client_id in route_ids:
+        if client_id == 0:  
+            continue
+        client = next((c for c in all_clients if int(c.id) == int(client_id)), None)
+        if client is None:
+            raise ValueError(f"Client ID {client_id} not found in clients list")
+        clients_in_route.append(client)
+    return clients_in_route
 
-        # Giving filename as instance name, which is input text file name
-        json_file_name = f"{json_data['instance_name']}.json"
-        json_file = os.path.join(json_dir, json_file_name)
-        print(f'Write to file: {json_file}')
+def calculate_time_violations(route, depot, distance_matrix, speed=1.0):
+    # Remove the self parameter and clients parameter since you don't need them
+    total_violations = 0.0
+    current_time = depot.ready_time
+    last_location = 0
 
-        # Writing the json file to disk and saving it under json_customize directory
-        with io.open(json_file, 'wt', newline='') as file_object:
-            dump(json_data, file_object, sort_keys=True, indent=4, separators=(',', ': '))
+    for client in route:
+        distance = distance_matrix[last_location][int(client.id)]
+        travel_time = distance / speed
+        current_time += travel_time
 
+        if current_time < client.ready_time:
+            total_violations += client.ready_time - current_time
+            current_time = client.ready_time
 
-if __name__ == "__main__":
-    converttext2json()
+        if current_time > client.due_time:
+            total_violations += current_time - client.due_time
+
+        current_time += client.service_time
+        last_location = int(client.id)
+
+    return total_violations
+
+def calc_time_violations_global(global_route, clients, depot, distance_matrix):
+    routes = split_routes(global_route)
+    total_tv = 0
+    for route in routes:
+        route_of_clients = route_ids_to_clients(route, clients)
+        total_tv += calculate_time_violations(route_of_clients, depot, distance_matrix)
+    return total_tv
+    

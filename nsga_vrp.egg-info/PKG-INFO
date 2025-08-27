@@ -1,0 +1,8 @@
+Metadata-Version: 2.4
+Name: nsga_vrp
+Version: 0.1
+Requires-Dist: numpy
+Requires-Dist: deap
+Requires-Dist: matplotlib
+Requires-Dist: pandas
+Dynamic: requires-dist

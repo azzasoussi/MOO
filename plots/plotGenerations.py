@@ -5,9 +5,7 @@ import numpy as np
 import ast
 import json
 import glob
-from nsga_vrp.NSGA2_vrp import load_instance, routeToSubroute, eval_indvidual_fitness
-
-
+    
 def loadResultPaths():
     allpaths = glob.glob("./results/*.csv")
     allpaths = [i.replace("\\","/") for i in allpaths]
